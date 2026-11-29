@@ -8,6 +8,8 @@ from enum import Enum
 from pathlib import Path
 from typing import BinaryIO, Sequence
 
+from .archives import is_archive, visit_members
+from .media import fingerprint, is_picture
 from .scan import Entry, walk
 
 CHUNK_SIZE = 1024 * 1024
@@ -109,24 +111,38 @@ def collect_source(result: Result, include_system: bool) -> "set[tuple[int, int]
     return identities
 
 
-def match_identical(
+def library_entries(
     result: Result, libraries: "list[Path]", own: "set[tuple[int, int]]"
-) -> None:
-    """Mark source files that have a byte-for-byte copy in a library."""
+) -> "list[Entry]":
+    def on_error(path, error):
+        result.warnings.append(describe(path, error))
+
+    return [
+        entry
+        for library in libraries
+        for entry in walk(library, on_error)
+        # a source file (or a hard link to one) is not a copy of itself
+        if entry.identity not in own
+    ]
+
+
+def mark(files: "list[FileResult]", status: Status, where: str, device: int) -> None:
+    for file in files:
+        file.status = status
+        file.where = where
+        file.same_disk = device == file.entry.device
+
+
+def match_identical(result: Result, library: "list[Entry]") -> None:
+    """Mark source files that have a byte-for-byte copy as a library file."""
     wanted: "dict[int, list[FileResult]]" = defaultdict(list)
     for file in result.files:
         wanted[file.entry.size].append(file)
 
     candidates: "dict[int, list[Entry]]" = defaultdict(list)
-
-    def on_error(path, error):
-        result.warnings.append(describe(path, error))
-
-    for library in libraries:
-        for entry in walk(library, on_error):
-            # a source file (or a hard link to one) is not a copy of itself
-            if entry.size in wanted and entry.identity not in own:
-                candidates[entry.size].append(entry)
+    for entry in library:
+        if entry.size in wanted:
+            candidates[entry.size].append(entry)
 
     for size, files in wanted.items():
         if size not in candidates:
@@ -146,19 +162,103 @@ def match_identical(
             try:
                 key = file_digest(entry.path)
             except OSError as error:
+                result.warnings.append(describe(entry.path, error))
+                continue
+            mark(unmatched.pop(key, []), Status.COPIED, str(entry.path), entry.device)
+
+
+def match_in_archives(result: Result, library: "list[Entry]") -> None:
+    """Mark still unmatched files that have an identical copy inside an archive."""
+    unmatched: "dict[int, dict[str, list[FileResult]]]" = {}
+    for file in result.with_status(Status.ONLY_HERE):
+        try:
+            key = file_digest(file.entry.path)
+        except OSError as error:
+            file.status = Status.UNREADABLE
+            result.warnings.append(describe(file.entry.path, error))
+            continue
+        unmatched.setdefault(file.entry.size, {}).setdefault(key, []).append(file)
+
+    def on_error(path, error):
+        result.warnings.append(describe(path, error))
+
+    for entry in library:
+        if not any(unmatched.values()):
+            return
+        if not is_archive(entry.path.name):
+            continue
+
+        sizes = {}
+
+        def wanted(name, size):
+            sizes[name] = size
+            return bool(unmatched.get(size))
+
+        def handle(name, stream):
+            found = unmatched[sizes[name]].pop(digest(stream), [])
+            mark(found, Status.COPIED, f"{entry.path}!{name}", entry.device)
+
+        visit_members(entry.path, wanted, handle, on_error)
+
+
+def picture_fingerprint(path: Path) -> "str | None":
+    with open(path, "rb") as stream:
+        return fingerprint(stream, path.name)
+
+
+def match_pictures(result: Result, library: "list[Entry]", archives: bool) -> None:
+    """Mark pictures whose image data exists elsewhere with other metadata."""
+    unmatched: "dict[str, list[FileResult]]" = defaultdict(list)
+    for file in result.with_status(Status.ONLY_HERE):
+        if not is_picture(file.entry.path.name):
+            continue
+        try:
+            key = picture_fingerprint(file.entry.path)
+        except OSError as error:
+            file.status = Status.UNREADABLE
+            result.warnings.append(describe(file.entry.path, error))
+            continue
+        if key:
+            unmatched[key].append(file)
+
+    def on_error(path, error):
+        result.warnings.append(describe(path, error))
+
+    for entry in library:
+        if not unmatched:
+            return
+        if is_picture(entry.path.name):
+            try:
+                key = picture_fingerprint(entry.path)
+            except OSError as error:
                 on_error(entry.path, error)
                 continue
-            for file in unmatched.pop(key, []):
-                file.status = Status.COPIED
-                file.where = str(entry.path)
-                file.same_disk = entry.device == file.entry.device
+            found = unmatched.pop(key, [])
+            mark(found, Status.METADATA_DIFFERS, str(entry.path), entry.device)
+        elif archives and is_archive(entry.path.name):
+
+            def handle(name, stream):
+                found = unmatched.pop(fingerprint(stream, name), [])
+                where = f"{entry.path}!{name}"
+                mark(found, Status.METADATA_DIFFERS, where, entry.device)
+
+            visit_members(entry.path, lambda name, size: is_picture(name), handle, on_error)
 
 
 def check(
-    source: Path, libraries: Sequence[Path], include_system: bool = False
+    source: Path,
+    libraries: Sequence[Path],
+    include_system: bool = False,
+    archives: bool = True,
 ) -> Result:
     source, resolved = resolve_roots(Path(source), [Path(p) for p in libraries])
     result = Result(source)
     own = collect_source(result, include_system)
-    match_identical(result, resolved, own)
+    library = library_entries(result, resolved, own)
+    match_identical(result, library)
+    if archives:
+        match_in_archives(result, library)
+    match_pictures(result, library, archives)
+    # an archive may be read twice; report each problem once
+    result.warnings = list(dict.fromkeys(result.warnings))
     return result
