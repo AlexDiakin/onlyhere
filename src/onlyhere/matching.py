@@ -85,7 +85,7 @@ def resolve_roots(source: Path, libraries: Sequence[Path]) -> "tuple[Path, list[
     return source, resolved
 
 
-def collect_source(result: Result, include_system: bool) -> "set[tuple[int, int]]":
+def collect_source(result: Result, include_system: bool) -> "set[tuple]":
     """Fill result.files and return the identities of every file in the source."""
     source = result.source
     identities = set()
@@ -113,7 +113,7 @@ def collect_source(result: Result, include_system: bool) -> "set[tuple[int, int]
 
 
 def library_entries(
-    result: Result, libraries: "list[Path]", own: "set[tuple[int, int]]"
+    result: Result, libraries: "list[Path]", own: "set[tuple]"
 ) -> "list[Entry]":
     def on_error(path, error):
         result.warnings.append(describe(path, error))
