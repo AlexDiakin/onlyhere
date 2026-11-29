@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import BinaryIO, Sequence
+from typing import BinaryIO, Callable, Sequence
 
 from .archives import is_archive, visit_members
 from .media import fingerprint, is_picture
@@ -42,6 +42,7 @@ class Result:
     errors: "list[str]" = field(default_factory=list)
     warnings: "list[str]" = field(default_factory=list)
     ignored: Counter = field(default_factory=Counter)
+    on_read: Callable[[], None] = lambda: None
 
     def with_status(self, status: Status) -> "list[FileResult]":
         return [f for f in self.files if f.status is status]
@@ -149,6 +150,7 @@ def match_identical(result: Result, library: "list[Entry]") -> None:
             continue
         unmatched: "dict[str, list[FileResult]]" = defaultdict(list)
         for file in files:
+            result.on_read()
             try:
                 unmatched[file_digest(file.entry.path)].append(file)
             except OSError as error:
@@ -159,6 +161,7 @@ def match_identical(result: Result, library: "list[Entry]") -> None:
         for entry in sorted(candidates[size], key=lambda e: e.device == source_device):
             if not unmatched:
                 break
+            result.on_read()
             try:
                 key = file_digest(entry.path)
             except OSError as error:
@@ -171,6 +174,7 @@ def match_in_archives(result: Result, library: "list[Entry]") -> None:
     """Mark still unmatched files that have an identical copy inside an archive."""
     unmatched: "dict[int, dict[str, list[FileResult]]]" = {}
     for file in result.with_status(Status.ONLY_HERE):
+        result.on_read()
         try:
             key = file_digest(file.entry.path)
         except OSError as error:
@@ -195,6 +199,7 @@ def match_in_archives(result: Result, library: "list[Entry]") -> None:
             return bool(unmatched.get(size))
 
         def handle(name, stream):
+            result.on_read()
             found = unmatched[sizes[name]].pop(digest(stream), [])
             mark(found, Status.COPIED, f"{entry.path}!{name}", entry.device)
 
@@ -228,6 +233,7 @@ def match_pictures(result: Result, library: "list[Entry]", archives: bool) -> No
         if not unmatched:
             return
         if is_picture(entry.path.name):
+            result.on_read()
             try:
                 key = picture_fingerprint(entry.path)
             except OSError as error:
@@ -238,6 +244,7 @@ def match_pictures(result: Result, library: "list[Entry]", archives: bool) -> No
         elif archives and is_archive(entry.path.name):
 
             def handle(name, stream):
+                result.on_read()
                 found = unmatched.pop(fingerprint(stream, name), [])
                 where = f"{entry.path}!{name}"
                 mark(found, Status.METADATA_DIFFERS, where, entry.device)
@@ -250,9 +257,10 @@ def check(
     libraries: Sequence[Path],
     include_system: bool = False,
     archives: bool = True,
+    on_read: Callable[[], None] = lambda: None,
 ) -> Result:
     source, resolved = resolve_roots(Path(source), [Path(p) for p in libraries])
-    result = Result(source)
+    result = Result(source, on_read=on_read)
     own = collect_source(result, include_system)
     library = library_entries(result, resolved, own)
     match_identical(result, library)
