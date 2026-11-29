@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import sys
 import time
 from dataclasses import asdict
@@ -107,30 +108,47 @@ def run(arguments: argparse.Namespace) -> int:
         data = to_data(result, arguments.accept_metadata)
         if copies:
             data["copy_report"] = asdict(copies)
-        print(json.dumps(data, indent=2))
+        output = json.dumps(data, indent=2)
     else:
-        print(render_text(result, arguments.accept_metadata, arguments.all))
+        output = render_text(result, arguments.accept_metadata, arguments.all)
         if copies:
-            print_copies(copies, arguments.copy_to)
+            output += "\n" + describe_copies(copies, arguments.copy_to)
+    write_report(output)
 
     if copies and copies.failed:
         return 2
     return EXIT_CODES[verdict(result, arguments.accept_metadata)]
 
 
-def print_copies(copies, destination):
-    print(
+def describe_copies(copies, destination) -> str:
+    lines = [
         f"\nCopied {plural(len(copies.copied), 'file')} to {printable(str(destination))} "
         "and verified each one."
-    )
+    ]
     if copies.already_there:
-        print(f"{plural(copies.already_there, 'file')} already there.")
+        lines.append(f"{plural(copies.already_there, 'file')} already there.")
     if copies.failed:
-        print(f"Failed to copy {plural(len(copies.failed), 'file')}:")
-        for failure in copies.failed:
-            print(f"  {printable(failure)}")
+        lines.append(f"Failed to copy {plural(len(copies.failed), 'file')}:")
+        lines += [f"  {printable(failure)}" for failure in copies.failed]
     else:
-        print("Run the check again with --in pointing at the copies to confirm.")
+        lines.append("Run the check again with --in pointing at the copies to confirm.")
+    return "\n".join(lines)
+
+
+def discard_stdout() -> None:
+    """Stop Python from complaining again when it flushes stdout at exit."""
+    devnull = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(devnull, sys.stdout.fileno())
+
+
+def write_report(text: str) -> None:
+    try:
+        print(text, flush=True)
+    except BrokenPipeError:
+        discard_stdout()  # the reader has seen enough; the exit code still counts
+    except OSError:
+        discard_stdout()
+        raise
 
 
 def main(argv=None) -> int:

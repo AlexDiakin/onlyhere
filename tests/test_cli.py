@@ -130,5 +130,35 @@ class RealProcessTest(TreeTestCase):
         self.assertEqual(done.stderr, b"")
 
 
+@unittest.skipUnless(os.name == "posix", "POSIX pipe behaviour")
+class BrokenOutputTest(TreeTestCase):
+    def start(self, stdout):
+        source = self.tree("card", {f"file-{n:04}-{'x' * 60}": str(n).encode() for n in range(1500)})
+        environment = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1] / "src"))
+        return subprocess.Popen(
+            [sys.executable, "-m", "onlyhere", str(source), "--in", str(self.tree("lib", {})), "--all"],
+            env=environment, stdout=stdout, stderr=subprocess.PIPE,
+        )
+
+    def test_reader_closing_early_keeps_the_verdict_and_stays_quiet(self):
+        process = self.start(subprocess.PIPE)
+        process.stdout.close()  # like piping into `head`
+        errors = process.stderr.read()
+        process.stderr.close()
+
+        self.assertEqual(errors, b"")
+        self.assertEqual(process.wait(), 1)
+
+    @unittest.skipUnless(os.path.exists("/dev/full"), "needs /dev/full")
+    def test_report_that_cannot_be_written_is_an_error(self):
+        with open("/dev/full", "wb") as full:
+            process = self.start(full)
+            _, errors = process.communicate()
+
+        self.assertEqual(process.returncode, 2)
+        self.assertIn(b"No space left", errors)
+        self.assertNotIn(b"Exception ignored", errors)
+
+
 if __name__ == "__main__":
     unittest.main()
