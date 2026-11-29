@@ -50,25 +50,42 @@ def _exactly(stream: BinaryIO, size: int) -> bytes:
     return data
 
 
-def _jpeg(stream: BinaryIO) -> Optional[str]:
+def _jpeg_segments(stream: BinaryIO):
+    """Yield (marker, raw bytes) up to and including the start of scan."""
     if _exactly(stream, 2) != b"\xff\xd8":
-        return None
-    hasher = hashlib.sha256()
-    while True:
+        raise _Truncated
+    marker = None
+    while marker != 0xDA:
         if _exactly(stream, 1) != b"\xff":
-            return None
+            raise _Truncated
         marker = _exactly(stream, 1)[0]
         while marker == 0xFF:  # fill bytes
             marker = _exactly(stream, 1)[0]
         header = _exactly(stream, 2)
         length = int.from_bytes(header, "big")
         if length < 2:
-            return None
-        payload = _exactly(stream, length - 2)
+            raise _Truncated
+        yield marker, bytes([marker]) + header + _exactly(stream, length - 2)
+
+
+def jpeg_data_size(stream: BinaryIO, file_size: int) -> Optional[int]:
+    """Size of the image data and what follows, reading only the header.
+
+    JPEGs with the same fingerprint always have the same data size.
+    """
+    try:
+        for _ in _jpeg_segments(stream):
+            pass
+    except _Truncated:
+        return None
+    return file_size - stream.tell()
+
+
+def _jpeg(stream: BinaryIO) -> Optional[str]:
+    hasher = hashlib.sha256()
+    for marker, raw in _jpeg_segments(stream):
         if marker not in JPEG_METADATA_MARKERS:
-            hasher.update(bytes([marker]) + header + payload)
-        if marker == 0xDA:  # start of scan: the rest is the image
-            break
+            hasher.update(raw)
     ended = False
     previous = b""
     while chunk := stream.read(CHUNK_SIZE):

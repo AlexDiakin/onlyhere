@@ -121,6 +121,8 @@ def run(arguments: argparse.Namespace) -> int:
 
 
 def describe_copies(copies, destination) -> str:
+    if not (copies.copied or copies.already_there or copies.failed):
+        return "\nNothing to copy."
     lines = [
         f"\nCopied {plural(len(copies.copied), 'file')} to {printable(str(destination))} "
         "and verified each one."

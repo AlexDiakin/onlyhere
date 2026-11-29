@@ -2,7 +2,7 @@ import io
 import unittest
 
 from onlyhere.matching import Status, check
-from onlyhere.media import fingerprint
+from onlyhere.media import fingerprint, jpeg_data_size
 
 from .helpers import TreeTestCase
 from .pictures import jpeg, png
@@ -31,6 +31,27 @@ class JpegFingerprintTest(unittest.TestCase):
         for data in (b"", b"\xff\xd8", b"\xff\xd8\xff\xe1\x00", jpeg()[:20], b"not a jpeg"):
             with self.subTest(data=data):
                 self.assertIsNone(of(data, "a.jpg"))
+
+
+class JpegDataSizeTest(unittest.TestCase):
+    """A cheap check that rules out candidates without reading the whole file."""
+
+    def of(self, data):
+        return jpeg_data_size(io.BytesIO(data), len(data))
+
+    def test_ignores_metadata_but_not_image_length(self):
+        self.assertEqual(self.of(jpeg()), self.of(jpeg(exif=b"GPS" * 100, comment=b"c")))
+        self.assertNotEqual(self.of(jpeg(scan=b"\x01")), self.of(jpeg(scan=b"\x01\x02")))
+
+    def test_reads_only_the_header(self):
+        data = jpeg(scan=b"\x01" * 100_000)
+        stream = io.BytesIO(data)
+        jpeg_data_size(stream, len(data))
+        self.assertLess(stream.tell(), 1000)
+
+    def test_broken_files_have_none(self):
+        self.assertIsNone(self.of(b"not a jpeg"))
+        self.assertIsNone(self.of(jpeg()[:10]))
 
 
 class PngFingerprintTest(unittest.TestCase):

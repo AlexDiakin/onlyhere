@@ -22,7 +22,10 @@ class Entry:
         return cls(path, info.st_size, info.st_dev, info.st_ino)
 
     @property
-    def identity(self) -> "tuple[int, int]":
+    def identity(self) -> tuple:
+        """Equal for two entries that are the same file on disk."""
+        if not self.inode:
+            return (self.device, str(self.path))
         return (self.device, self.inode)
 
 

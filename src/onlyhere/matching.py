@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import BinaryIO, Callable, Sequence
 
 from .archives import is_archive, visit_members
-from .media import fingerprint, is_picture
+from .media import JPEG_EXTENSIONS, fingerprint, is_picture, jpeg_data_size
 from .scan import Entry, walk
 
 CHUNK_SIZE = 1024 * 1024
@@ -211,14 +211,24 @@ def picture_fingerprint(path: Path) -> "str | None":
         return fingerprint(stream, path.name)
 
 
+def data_size(entry: Entry) -> "int | None":
+    """The cheap pre-check for JPEG files; None for anything else."""
+    if not entry.path.name.lower().endswith(JPEG_EXTENSIONS):
+        return None
+    with open(entry.path, "rb") as stream:
+        return jpeg_data_size(stream, entry.size)
+
+
 def match_pictures(result: Result, library: "list[Entry]", archives: bool) -> None:
     """Mark pictures whose image data exists elsewhere with other metadata."""
     unmatched: "dict[str, list[FileResult]]" = defaultdict(list)
+    jpeg_sizes = set()
     for file in result.with_status(Status.ONLY_HERE):
         if not is_picture(file.entry.path.name):
             continue
         try:
             key = picture_fingerprint(file.entry.path)
+            jpeg_sizes.add(data_size(file.entry))
         except OSError as error:
             file.status = Status.UNREADABLE
             result.warnings.append(describe(file.entry.path, error))
@@ -235,6 +245,9 @@ def match_pictures(result: Result, library: "list[Entry]", archives: bool) -> No
         if is_picture(entry.path.name):
             result.on_read()
             try:
+                size = data_size(entry)
+                if size is not None and size not in jpeg_sizes:
+                    continue  # cannot match, no need to read it all
                 key = picture_fingerprint(entry.path)
             except OSError as error:
                 on_error(entry.path, error)
