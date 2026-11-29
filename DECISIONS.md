@@ -13,3 +13,8 @@
 | 9 | Repository docs are in English | Public portfolio repository |
 | 10 | One short PLAN.md instead of a long design spec | The owner asked for a short plan and approval only at checkpoints |
 | 11 | Temporary local git identity until the owner's is known | No `user.name` / `user.email` configured; commits are re-authored before publishing |
+| 12 | Skip `.DS_Store`, `Thumbs.db`, `desktop.ini`, `._*` and system folders by default, and say how many | They would fill every report with noise; `--include-system` checks them |
+| 13 | Picture matching hashes the compressed image data and everything after it | No decoding and no dependencies; motion-photo videos appended to a picture are never dropped |
+| 14 | An empty source exits 2, not 0 | An unmounted card looks like an empty folder |
+| 15 | A closed output pipe keeps the verdict's exit code; any other write failure exits 2 | `onlyhere ... \| head` must still be usable in scripts |
+| 16 | Same storage mounted twice is a documented limitation, not detected | Two network mounts report different device numbers; there is no portable way to tell |
