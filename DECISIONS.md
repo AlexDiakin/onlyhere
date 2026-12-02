@@ -18,3 +18,7 @@
 | 14 | An empty source exits 2, not 0 | An unmounted card looks like an empty folder |
 | 15 | A closed output pipe keeps the verdict's exit code; any other write failure exits 2 | `onlyhere ... \| head` must still be usable in scripts |
 | 16 | Same storage mounted twice is a documented limitation, not detected | Two network mounts report different device numbers; there is no portable way to tell |
+| 17 | Keep `onlyhere` and finish it (owner's choice), instead of switching ideas or widening it | Code is done and verified; broader scope has unproven demand |
+| 18 | MIT licence, copyright "onlyhere contributors" | Works without knowing the owner's legal name |
+| 19 | CI runs the tests on Linux, Windows and macOS with Python 3.10 to 3.14 | The tool touches the filesystem, where platforms differ most |
+| 20 | README states limits plainly and shows real output | Honest description; no invented numbers or promises |
