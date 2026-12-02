@@ -14,7 +14,7 @@ Bug reports and pull requests are welcome.
 ## Setup
 
 ```bash
-git clone https://github.com/OWNER/onlyhere
+git clone https://github.com/AlexDiakin/onlyhere
 cd onlyhere
 python3 -m unittest
 ```

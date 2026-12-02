@@ -36,13 +36,13 @@ Requires Python 3.10 or newer. There are no other dependencies. `onlyhere` is no
 yet; install it straight from GitHub:
 
 ```bash
-pipx install git+https://github.com/OWNER/onlyhere
+pipx install git+https://github.com/AlexDiakin/onlyhere
 ```
 
 or run it once without installing:
 
 ```bash
-uvx --from git+https://github.com/OWNER/onlyhere onlyhere --help
+uvx --from git+https://github.com/AlexDiakin/onlyhere onlyhere --help
 ```
 
 ## Use
@@ -135,7 +135,7 @@ that is never `0` when a file in the source could not be read.
 ## Development
 
 ```bash
-git clone https://github.com/OWNER/onlyhere
+git clone https://github.com/AlexDiakin/onlyhere
 cd onlyhere
 python3 -m unittest
 ```

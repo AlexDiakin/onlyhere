@@ -18,6 +18,10 @@ classifiers = [
     "Topic :: Utilities",
 ]
 
+[project.urls]
+Homepage = "https://github.com/AlexDiakin/onlyhere"
+Issues = "https://github.com/AlexDiakin/onlyhere/issues"
+
 [project.scripts]
 onlyhere = "onlyhere.cli:main"
 

@@ -12,7 +12,7 @@
 | 8 | Symlinks are not followed | A link in a library pointing back to the source would fake a backup |
 | 9 | Repository docs are in English | Public portfolio repository |
 | 10 | One short PLAN.md instead of a long design spec | The owner asked for a short plan and approval only at checkpoints |
-| 11 | Temporary local git identity until the owner's is known | No `user.name` / `user.email` configured; commits are re-authored before publishing |
+| 11 | Commits are authored as the GitHub account's name with its noreply address | No git identity was configured; the noreply address keeps the real email out of public history |
 | 12 | Skip `.DS_Store`, `Thumbs.db`, `desktop.ini`, `._*` and system folders by default, and say how many | They would fill every report with noise; `--include-system` checks them |
 | 13 | Picture matching hashes the compressed image data and everything after it | No decoding and no dependencies; motion-photo videos appended to a picture are never dropped |
 | 14 | An empty source exits 2, not 0 | An unmounted card looks like an empty folder |
@@ -22,3 +22,4 @@
 | 18 | MIT licence, copyright "onlyhere contributors" | Works without knowing the owner's legal name |
 | 19 | CI runs the tests on Linux, Windows and macOS with Python 3.10 to 3.14 | The tool touches the filesystem, where platforms differ most |
 | 20 | README states limits plainly and shows real output | Honest description; no invented numbers or promises |
+| 21 | Strix could not run (no LLM model configured), so the audit used the `security-review` and `code-review` skills plus fuzz tests | An LLM key must come from the owner |
