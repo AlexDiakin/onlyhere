@@ -3,7 +3,7 @@
 import hashlib
 import itertools
 import os
-import shutil
+import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Sequence
@@ -57,10 +57,22 @@ def _write_verified(source: Path, target: Path) -> None:
             writer.close()
             target.unlink()  # only ever the partial file created above
             raise
+    _keep_harmless_metadata(source, target)
+
+
+def _keep_harmless_metadata(source: Path, target: Path) -> None:
+    """Keep permissions and times, but never anything that grants power.
+
+    shutil.copystat would also copy the setuid and setgid bits and extended
+    attributes such as file capabilities. A copy made by a privileged user
+    from an untrusted drive must not become a privileged program.
+    """
     try:
-        shutil.copystat(source, target)
+        info = source.stat()
+        os.chmod(target, stat.S_IMODE(info.st_mode) & 0o777)
+        os.utime(target, ns=(info.st_atime_ns, info.st_mtime_ns))
     except OSError:
-        pass  # the content is safe; some filesystems cannot keep timestamps
+        pass  # the content is safe; some filesystems cannot keep these
 
 
 def _holds_same_content(target: Path, file: FileResult) -> bool:

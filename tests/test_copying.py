@@ -1,3 +1,5 @@
+import os
+import stat
 import unittest
 
 from onlyhere.copying import copy_files
@@ -60,6 +62,34 @@ class CopyTest(TreeTestCase):
 
         self.assertEqual(len(report.failed), 1)
         self.assertEqual([p.name for p in (source / "d").iterdir()], ["x"])
+
+
+@unittest.skipUnless(os.name == "posix", "POSIX permission bits")
+class CopiedPermissionsTest(TreeTestCase):
+    def copy_with_mode(self, mode):
+        source = self.tree("card", {"tool": b"program"})
+        (source / "tool").chmod(mode)
+        destination = self.tree("rescue", {})
+        result = check(source, [self.tree("lib", {})])
+        copy_files(result.files, result.source, destination)
+        return stat.S_IMODE((destination / "tool").stat().st_mode)
+
+    def test_setuid_setgid_and_sticky_bits_are_not_carried_over(self):
+        # a copy made by a privileged user must not become a setuid program
+        self.assertEqual(self.copy_with_mode(0o7755), 0o755)
+
+    def test_ordinary_permissions_are_kept(self):
+        self.assertEqual(self.copy_with_mode(0o640), 0o640)
+
+    def test_modification_time_is_kept(self):
+        source = self.tree("card", {"old": b"data"})
+        os.utime(source / "old", (1_000_000_000, 1_000_000_000))
+        destination = self.tree("rescue", {})
+        result = check(source, [self.tree("lib", {})])
+
+        copy_files(result.files, result.source, destination)
+
+        self.assertEqual(int((destination / "old").stat().st_mtime), 1_000_000_000)
 
 
 if __name__ == "__main__":
